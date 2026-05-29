@@ -1,6 +1,6 @@
 workflows:
   ios-release-unsigned:
-    name: iOS Release (unsigned, for AltStore/Sideloadly)
+    name: iOS Release (unsigned, for sideloading)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -8,30 +8,25 @@ workflows:
       xcode: latest
       cocoapods: default
     scripts:
-      - name: Set up Flutter
+      - name: Get Flutter packages
         script: |
           flutter --version
           flutter pub get
-      - name: Install CocoaPods dependencies
+      - name: Build unsigned Release IPA
         script: |
-          cd ios
-          pod install --repo-update
-      - name: Build IPA (Release, no codesign)
-        script: |
-          flutter build ipa --release --no-codesign --export-options-plist=/dev/null || true
-          # flutter build ipa with --no-codesign fails the archive export but produces Runner.app
-          # Repackage Runner.app into an IPA suitable for sideloading
-          cd build/ios/iphoneos
-          if [ ! -d "Runner.app" ]; then
-            echo "Runner.app not found, falling back to xcarchive"
-            cp -r ../archive/Runner.xcarchive/Products/Applications/Runner.app .
+          flutter build ipa --release --no-codesign
+          # flutter build ipa --no-codesign produces an .xcarchive but skips IPA export.
+          # Repackage Runner.app as an IPA suitable for sideloading (爱思 / AltStore).
+          APP_DIR="build/ios/archive/Runner.xcarchive/Products/Applications"
+          if [ ! -d "$APP_DIR/Runner.app" ]; then
+            echo "Runner.app not found at expected path"
+            find build/ios -name "Runner.app" -type d
+            exit 1
           fi
-          mkdir -p Payload
-          cp -r Runner.app Payload/
-          zip -r ../../../emotion-unsigned.ipa Payload
-          cd ../../..
+          mkdir -p build/Payload
+          cp -r "$APP_DIR/Runner.app" build/Payload/
+          cd build
+          zip -qr emotion-unsigned.ipa Payload
           ls -lh emotion-unsigned.ipa
     artifacts:
-      - emotion-unsigned.ipa
-      - build/ios/ipa/*.ipa
-      - flutter_drive.log
+      - build/emotion-unsigned.ipa
